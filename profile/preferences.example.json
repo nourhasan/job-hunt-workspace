@@ -1,0 +1,13 @@
+{
+  "_comment": "Copy to preferences.json (git-ignored) and fill in. Defaults copied into every new tracker row. Override per job with `update`. Keep currency + period in the text, e.g. 'BDT 120,000/month'.",
+  "candidate_name": "",
+  "current_salary": "",
+  "expected_salary": "",
+  "notice_period": "",
+  "expected_joining": "",
+  "target_roles": [],
+  "preferred_locations": [],
+  "preferred_work_mode": "",
+  "paper_size": "A4",
+  "notes": ""
+}

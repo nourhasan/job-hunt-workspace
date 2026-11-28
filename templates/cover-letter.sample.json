@@ -1,0 +1,22 @@
+{
+  "_comment": "Schema example (fictional). One page max, 250-400 words in 'paragraphs'. Header should match the resume header.",
+  "type": "cover_letter",
+  "meta": { "job_index": 0, "company": "Sample GmbH", "role": "Staff Software Engineer", "status": "draft" },
+  "header": {
+    "name": "John Wick",
+    "title": "Senior Software Engineer",
+    "contact": ["jwick@email.com", "+8801XXXXXXXXX", "Dhaka, Bangladesh", "linkedin.com/in/jwick"]
+  },
+  "date": "28 November 2026",
+  "recipient": ["Hiring Team", "Sample GmbH", "Berlin, Germany"],
+  "subject": "Application for Staff Software Engineer (Ref. SE-1234)",
+  "salutation": "Dear Hiring Team,",
+  "paragraphs": [
+    "I am applying for the Staff Software Engineer position at Sample GmbH. Your move to an event-driven logistics platform on Azure, described in the job post, closely matches the work I have led over the past five years.",
+    "At Microsoft I architected and delivered event-driven microservices in C#/.NET Core on Azure, designed the REST APIs and distributed workflows behind them, and led the modernization of legacy platforms into cloud-native architectures. As architecture lead for an international clinical trial management system, I designed secure, auditable APIs for sensitive patient data running with high availability on Azure.",
+    "Beyond architecture, I care about how teams ship. I introduced Playwright-based automated testing and AI-assisted development workflows that raised quality and engineering velocity, and I regularly mentor engineers and translate complex requirements into clear technical plans - the kind of technical leadership the Staff role calls for.",
+    "I would welcome the chance to discuss how I can help Sample GmbH scale its platform. I am available to start after a two-month notice period and am open to relocation. Thank you for your time and consideration."
+  ],
+  "closing": "Kind regards,",
+  "signature": "John Wick"
+}

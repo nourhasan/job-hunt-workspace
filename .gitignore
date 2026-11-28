@@ -1,0 +1,22 @@
+# --- Personal data: never commit ---
+Resume.pdf
+profile/preferences.json
+profile/master-profile.md
+job-tracker.xlsx
+# Excel lock/temp files
+~$*.xlsx
+.~lock.*
+
+# Per-job folders (research, drafts, DOCX/PDF, notes). Keep the folder itself.
+jobs/*
+!jobs/.gitkeep
+
+# --- Dependencies / OS / editor ---
+node_modules/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- AI tool local state ---
+.claude/settings.local.json
+.claude/projects/

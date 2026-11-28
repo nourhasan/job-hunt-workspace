@@ -1,0 +1,1 @@
+{"name":"job-hunt-tools","private":true,"type":"module","dependencies":{"docx":"^9.16.1","exceljs":"^4.4.0"}}

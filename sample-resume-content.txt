@@ -1,0 +1,90 @@
+John Wick 
+Senior Software Engineer 
+Senior Software Engineer with 8+ years of experience designing scalable distributed systems and event-driven
+microservices on Microsoft Azure. Focused on clean architecture, reliability, and end-to-end system ownership.
+Seeking Staff / Architect-level opportunities where I can drive technical direction and build high-impact cloud-native
+platforms. 
+jwick@email.com +8801XXXXXXXXX 
+Dhaka, Bangladesh XX, July YYYY 
+linkedin.com/in/jwick github.com/jwick
+ 
+WORK EXPERIENCE 
+Senior Software Engineer 
+Microsoft 
+04/2021 - Present,  Dhaka, Bangladesh 
+Architected and delivered scalable microservices and event-driven
+systems using C#/.NET Core and Azure. 
+Designed REST APIs and distributed workflows improving system
+reliability and performance. 
+Led modernization of legacy platforms into cloud-native
+architectures. 
+Introduced automated testing (Playwright) and AI-assisted
+development workflows to improve quality and engineering
+velocity. 
+Mentored engineers and collaborated with stakeholders to
+translate complex requirements into robust technical solutions. 
+Assistant Team Lead
+
+Meta
+04/2018 - 04/2021,  Dhaka, Bangladesh 
+Led full-stack enterprise application development using .NET and
+Laravel. 
+Designed optimized relational database architectures for high
+volume transactional systems. 
+Implemented secure third-party integrations including payment
+gateways. 
+Managed Linux server environments ensuring deployment stability
+and performance.
+
+ACHIEVEMENTS 
+Clinical Trial Management System (International) 
+Architecture lead for a high-compliance clinical research platform handling
+sensitive patient data. Designed secure APIs and deployed on Microsoft Azure
+with high availability and audit controls. 
+Cold Chain Container Leasing Platform (International) 
+Built a distributed logistics platform for container lifecycle tracking and leasing
+operations. Designed event-driven processing and full Azure deployment
+architecture. 
+Government Enterprise Solutions (Bangladesh) 
+Delivered secure, high-availability enterprise systems for government
+organizations, contributing as Software Engineer and Technical Lead. 
+Certification 
+Associate Reactive Developer (OutSystems: Low Code Platform)
+
+SKILLS 
+C#, .NET Core, Web API REST API Microservice 
+Event-Driven Architecture Design Patterns SOLID 
+Microsoft Azure (App Services, Functions, Event Grid) 
+PHP, Java, Python, TypeScript, JavaScript, HTML, CSS 
+Node.js, Angular, Kendo UI, React / Next.js, Vue.js 
+CI/CD (Azure DevOps) Git, Bitbucket, GitHub, 
+Laravel, CodeIgniter, OutSystems PlayWright 
+MS SQL Server, MySQL, MariaDB, PostgreSQL, Oracle 
+
+PERSONAL SKILLS 
+End-to-end ownership of systems, leading multiple complex
+initiatives in parallel. 
+Expert in Scrum/Agile methodologies for distributed, cross
+functional teams. 
+Strong engineering fundamentals in design patterns, data
+structures, and algorithms, with a continuous improvement
+mindset. 
+Leverages AI-assisted engineering tools (Claude Code / Github
+copilot / Codex) to accelerate development cycles, improve
+code quality, and enhance technical documentation 
+Clear written and spoken English for effective international
+collaboration.
+
+EDUCATION 
+Computer Science and Engineering 
+Oxford University, Bangladesh 
+2018,  CGPA: 3.96
+
+REFERENCES 
+Winstone 
+Principal Software Engineer, Microsoft,
+winstone@micsft.com, +8801XXXXXXXXX
+
+LANGUAGES 
+Bengali: Native or Bilingual Proficiency 
+English: Full Professional Proficiency
