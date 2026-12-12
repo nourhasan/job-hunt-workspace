@@ -59,6 +59,7 @@ The `job-hunt` skill takes over. You can also drive the tracker directly:
 
 ```powershell
 node tools/tracker.mjs new --company "Acme GmbH" --role "Senior Backend Engineer" --url "https://..." --source LinkedIn
+node tools/tracker.mjs approve 7 resume          # records your approval; docgen build checks it
 node tools/tracker.mjs list --active
 node tools/tracker.mjs update 7 status=Applied applied_via="Company portal" next_action="Follow up" next_action_date=+7d
 node tools/tracker.mjs followups --days 7

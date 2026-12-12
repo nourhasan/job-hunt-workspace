@@ -6,6 +6,9 @@
 //   node tools/docgen.mjs build <file.json> <out.docx> [--pdf] [--force]
 //                                                           Write the DOCX (refuses if over the page limit / placeholders left)
 //
+// Approval gate: for drafts inside a job folder (jobs/NNN_.../drafts/), `build` refuses unless BOTH drafts were
+// approved with `tracker.mjs approve` and neither changed since. --force does not bypass this gate.
+//
 // JSON schema: see templates/resume.sample.json and templates/cover-letter.sample.json.
 // Layout: simple EU style, A4, single column, Calibri. The HTML preview uses the same sizes as the DOCX
 // so its page count is a close estimate of Word's.
@@ -16,9 +19,12 @@ import {
   Document, Packer, Paragraph, TextRun, ExternalHyperlink, AlignmentType, BorderStyle, LevelFormat,
 } from 'docx';
 import { htmlToPdf } from './lib/chrome-pdf.mjs';
+import { DRAFTS, appendTimeline, approvalState, fmtStamp, jobDirOf, readJson, rel, writeJson } from './lib/jobfiles.mjs';
 
 const LIMITS = { resume: 2, cover_letter: 1 };
 const PREFERRED = { resume: 1, cover_letter: 1 };
+const COVER_BODY_WORDS = [250, 400];
+const CLOSING = 'Best regards,';
 
 // ---- Shared style (points / mm). Edit here to restyle both DOCX and preview.
 const S = {
@@ -57,10 +63,12 @@ function load(file) {
   return doc;
 }
 
+// Unfilled template text: {{x}}, TODO/TBD, XXX, lorem ipsum, [Company] / [X] style, <Role> style.
+const PLACEHOLDER = [/\{\{/, /\bTODO\b/, /\bTBD\b/, /XXX/, /lorem ipsum/i, /\[[^\]\n]{1,40}\]/, /<[A-Za-z][^>\n]{0,40}>/];
 function placeholders(doc) {
   const hits = [];
   const walk = (v, p) => {
-    if (typeof v === 'string' && /\{\{|TODO|XXX\b|lorem ipsum/i.test(v)) hits.push(`${p}: ${v.slice(0, 60)}`);
+    if (typeof v === 'string' && PLACEHOLDER.some(re => re.test(v))) hits.push(`${p}: ${v.slice(0, 60)}`);
     else if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${p}[${i}]`));
     else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) if (k !== 'meta' && k !== '_comment') walk(x, p ? `${p}.${k}` : k);
   };
@@ -108,7 +116,7 @@ function toMarkdown(doc) {
     if (doc.subject) out.push(`**${doc.subject}**`, '');
     out.push(doc.salutation || 'Dear Hiring Team,', '');
     for (const p of doc.paragraphs || []) out.push(p, '');
-    out.push(`${doc.closing || 'Kind regards,'}  `, doc.signature || h.name);
+    out.push(`${doc.closing || CLOSING}  `, doc.signature || h.name);
   }
   return out.join('\n').replace(/\n{3,}/g, '\n\n');
 }
@@ -148,7 +156,7 @@ function toHtml(doc) {
     if (doc.subject) body += `<p class="gap"><b>${esc(doc.subject)}</b></p>`;
     body += `<p class="para">${esc(doc.salutation || 'Dear Hiring Team,')}</p>`;
     body += (doc.paragraphs || []).map(p => `<p class="para">${inlineHtml(p)}</p>`).join('');
-    body += `<p class="sign">${esc(doc.closing || 'Kind regards,')}<br>${esc(doc.signature || h.name)}</p>`;
+    body += `<p class="sign">${esc(doc.closing || CLOSING)}<br>${esc(doc.signature || h.name)}</p>`;
   }
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(h.name)}</title><style>
 @page { size: A4; margin: ${m.top}mm ${m.right}mm ${m.bottom}mm ${m.left}mm; }
@@ -270,7 +278,7 @@ function coverBody(doc) {
   if (doc.subject) out.push(new Paragraph({ spacing: { after: pt2tw(11) }, children: runs(doc.subject, { bold: true }) }));
   out.push(new Paragraph({ spacing: { after }, children: runs(doc.salutation || 'Dear Hiring Team,') }));
   (doc.paragraphs || []).forEach(p => out.push(new Paragraph({ spacing: { after }, children: runs(p) })));
-  out.push(new Paragraph({ spacing: { before: pt2tw(14) }, children: runs(doc.closing || 'Kind regards,') }));
+  out.push(new Paragraph({ spacing: { before: pt2tw(14) }, children: runs(doc.closing || CLOSING) }));
   out.push(new Paragraph({ children: runs(doc.signature || doc.header.name) }));
   return out;
 }
@@ -306,11 +314,52 @@ function preview(doc, pdfOut) {
   return res;
 }
 
-function report(doc, pages) {
+// Job-folder context of a draft: approval state of both drafts + consistency warnings. null outside jobs/.
+function jobContext(file, doc) {
+  const dir = jobDirOf(file);
+  if (!dir) return null;
+  const jf = path.join(dir, 'job.json');
+  const job = fs.existsSync(jf) ? readJson(jf) : {};
+  const own = DRAFTS.find(d => d.kind === doc.type);
+  const isDraft = path.relative(path.join(dir, 'drafts', own.file), path.resolve(file)) === '';
+  const states = Object.fromEntries(DRAFTS.map(d => [d.kind, approvalState(dir, job, d)]));
+  const warnings = [];
+  const other = DRAFTS.find(d => d.kind !== doc.type);
+  const otherFile = path.join(dir, 'drafts', other.file);
+  if (fs.existsSync(otherFile) && JSON.stringify(readJson(otherFile).header) !== JSON.stringify(doc.header)) {
+    warnings.push(`header differs from drafts/${other.file}; resume and cover letter should share one header`);
+  }
+  return { dir, jf, job, own, isDraft, states, warnings };
+}
+
+function report(doc, pages, ctx) {
   const lim = LIMITS[doc.type];
   const pref = PREFERRED[doc.type];
-  const verdict = pages > lim ? `OVER LIMIT (max ${lim})` : pages > pref ? `OK (limit ${lim}; ${pref} preferred - consider trimming)` : 'OK';
-  return { type: doc.type, pages_estimate: pages, words: wordCount(doc), verdict, placeholders: placeholders(doc) };
+  let verdict = pages > lim ? `OVER LIMIT (max ${lim})` : pages > pref ? `OK (limit ${lim}; ${pref} preferred - consider trimming)` : 'OK';
+  const r = { type: doc.type, pages_estimate: pages, words: wordCount(doc) };
+  if (doc.type === 'cover_letter') {
+    r.body_words = (doc.paragraphs || []).join(' ').split(/\s+/).filter(Boolean).length;
+    const [lo, hi] = COVER_BODY_WORDS;
+    if (r.body_words < lo || r.body_words > hi) verdict += ` - body is ${r.body_words} words, target ${lo}-${hi}`;
+  }
+  r.verdict = verdict;
+  r.placeholders = placeholders(doc);
+  if (ctx) {
+    r.approval = Object.fromEntries(DRAFTS.map(d => [d.kind, ctx.states[d.kind].state]));
+    if (ctx.warnings.length) r.warnings = ctx.warnings;
+  }
+  return r;
+}
+
+// Hard rule: no DOCX for a job until both drafts are approved (and unchanged since approval).
+function assertApproved(ctx) {
+  if (!ctx.isDraft) throw new Error(`Build job documents from drafts/${ctx.own.file} in the job folder.`);
+  const open = DRAFTS.filter(d => ctx.states[d.kind].state !== 'approved');
+  if (!open.length) return;
+  const idx = parseInt(path.basename(ctx.dir), 10);
+  const why = open.map(d => `  - ${d.label}: ${ctx.states[d.kind].state}`).join('\n');
+  throw new Error(`Not building: both drafts must be approved by the user first.\n${why}\n`
+    + `Show the draft, wait for the user's explicit approval, then run: node tools/tracker.mjs approve ${idx} resume|cover-letter`);
 }
 
 const [cmd, file, out, ...rest] = process.argv.slice(2);
@@ -318,21 +367,33 @@ const flag = f => rest.includes(f) || out === f;
 try {
   if (!cmd || !file) throw new Error('Usage: docgen.mjs md|check <file.json>  |  docgen.mjs build <file.json> <out.docx> [--pdf] [--force]');
   const doc = load(file);
+  const ctx = jobContext(file, doc);
   if (cmd === 'md') {
     console.log(toMarkdown(doc));
   } else if (cmd === 'check') {
     const { pages } = preview(doc);
-    console.log(JSON.stringify(report(doc, pages), null, 2));
+    console.log(JSON.stringify(report(doc, pages, ctx), null, 2));
   } else if (cmd === 'build') {
     if (!out || !out.toLowerCase().endsWith('.docx')) throw new Error('build needs an output path ending in .docx');
+    if (ctx) assertApproved(ctx);
     const ph = placeholders(doc);
     if (ph.length && !flag('--force')) throw new Error(`Placeholders left:\n  ${ph.join('\n  ')}`);
     const pdfPath = flag('--pdf') ? out.replace(/\.docx$/i, '.pdf') : null;
     const { pages } = preview(doc, pdfPath);
     if (pages > LIMITS[doc.type] && !flag('--force')) throw new Error(`Estimated ${pages} pages; limit for ${doc.type} is ${LIMITS[doc.type]}. Trim the content (and re-approve) first.`);
     fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
-    fs.writeFileSync(out, await toDocx(doc));
-    console.log(JSON.stringify({ docx: path.resolve(out), pdf: pdfPath ? path.resolve(pdfPath) : null, ...report(doc, pages) }, null, 2));
+    const buf = await toDocx(doc);
+    try { fs.writeFileSync(out, buf); } catch (e) {
+      if (['EBUSY', 'EPERM', 'EACCES'].includes(e.code)) throw new Error(`${out} is locked (open in Word?). Close it and re-run the same command.`);
+      throw e;
+    }
+    if (ctx) {
+      const t = fmtStamp(new Date());
+      ctx.job.approvals = { ...(ctx.job.approvals || {}), docx_built: t };
+      writeJson(ctx.jf, ctx.job);
+      appendTimeline(path.join(ctx.dir, 'notes.md'), `${t} - DOCX built: ${rel(path.resolve(out))}${pdfPath ? ' (+ PDF)' : ''}`);
+    }
+    console.log(JSON.stringify({ docx: path.resolve(out), pdf: pdfPath ? path.resolve(pdfPath) : null, ...report(doc, pages, ctx) }, null, 2));
   } else throw new Error(`Unknown command "${cmd}"`);
 } catch (e) {
   console.error(`ERROR: ${e.message}`);

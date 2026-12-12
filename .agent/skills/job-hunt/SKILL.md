@@ -9,6 +9,8 @@ description: Job-hunting workflow for this workspace. Use when the user shares a
 
 Follow `AGENTS.md`. Above all: no reading `Resume.pdf` without approval, no invented facts, **no DOCX before both drafts are approved**, and tracker changes only via `tools/tracker.mjs`. Run commands from the workspace root.
 
+**Resuming a job from an earlier session (or another AI tool):** read its `notes.md` timeline, then run `node tools/docgen.mjs check <dir>/drafts/<draft>.json`. The `approval` field shows each draft as `missing`, `not approved`, `changed since approval`, or `approved`. Continue at the first gate that isn't `approved`.
+
 | User says | Workflow |
 |---|---|
 | Gives a job link / pastes a post / "apply to this" | **A. Intake & research**, then **B. Drafts & approvals**, then **C. Build** |
@@ -93,7 +95,9 @@ If it reports a possible duplicate, stop and ask the user. Use `--force` only if
 **Gate 1: Resume draft**
 1. Make sure the master profile exists (setup step 2).
 2. Write `<dir>/drafts/resume.json` using the schema in `templates/resume.sample.json`. Tailor it from the master profile only:
-   - a headline and summary written for this role;
+   - **Header designation:** `header.title` (the bold line below the name) is the candidate's **current or most recent designation** from the master profile (e.g. "Senior Software Engineer"), **not** the target role and not a keyword list. Role-specific tailoring goes in the summary.
+   - **Years of experience:** count from the start date of the first role in the master profile to today. If the remainder is 0.8 years or more (e.g. 8.8 years), write **"nearly 9 years"**; otherwise write "8+ years". Never reuse a number from an older draft. Use the same figure in the resume and the cover letter.
+   - a summary written for this role;
    - skills ordered so the post's must-haves come first, in the post's wording where that's true;
    - experience bullets selected, reordered, and rephrased for relevance (facts unchanged), with irrelevant ones dropped;
    - sections ordered and trimmed to what helps.
@@ -109,7 +113,7 @@ If it reports a possible duplicate, stop and ask the user. Use `--force` only if
    - anything you need the user to confirm (for example, a rephrased claim);
    - the question: *"Approve this resume, or tell me what to change."*
 5. **Stop and wait.** Apply requested changes to the JSON, re-run `check`, and show the updated draft (the changed sections, or the whole draft if the changes are large). Repeat until the user explicitly approves.
-6. Once approved, set `"meta.status": "approved"` in the draft and `approvals.resume_draft` in `job.json` to the current timestamp.
+6. Once the user explicitly approves, run `node tools/tracker.mjs approve <#> resume`. It records the real time and a fingerprint of the draft in `job.json.approvals`, sets `meta.status` to `approved`, and logs it in `notes.md`. Never write approvals or `meta.status` by hand, and never run `approve` on silence or a partial "ok".
 
 **Gate 2: Cover letter draft (only after gate 1 is approved)**
 1. Write `<dir>/drafts/cover-letter.json` using the schema in `templates/cover-letter.sample.json`:
@@ -117,25 +121,28 @@ If it reports a possible duplicate, stop and ask the user. Use `--force` only if
    - today's date in the format "28 November 2026";
    - the recipient (hiring manager if known, otherwise "Hiring Team", plus the company and city);
    - the subject "Application for <Role> (Ref. <id>)";
-   - 3–4 paragraphs (250–400 words):
-     - a hook naming a real company detail from `company.md`;
-     - proof mapping 2–3 top requirements to achievements, with numbers;
-     - fit and motivation, honestly addressing a key gap if relevant;
-     - a close with availability or notice period, if useful.
+   - 4–6 short paragraphs, 250–400 words in total, following this **preferred structure**. Merge neighbouring points when the letter runs long.
+     - **Opening:** "I am writing to express my interest in the [Role] position. With [nearly N / N+] years of professional software engineering experience, I bring a strong combination of [3–5 key skills or areas from the master profile that this post asks for]."
+     - **Current role:** the current role's scope and tech stack, leading with the parts this post asks for (e.g. C#/.NET Core, Azure, React), and key achievements such as modernization, microservices, event-driven systems, and enterprise-grade solutions for international clients. Include numbers where the master profile has them.
+     - **Leadership / previous role:** leadership experience from the master profile (e.g. Assistant Team Lead): sprint planning, design reviews, code reviews, mentoring, production delivery. Connect it to balancing engineering excellence with business objectives.
+     - **Company-specific motivation:** what attracts the candidate to *this* opportunity, citing specific details from `company.md` and `job-post.md` (who they'd work with, the team's stage, the market or product). Show an understanding of the business problem, not just the tech.
+     - **International / distributed experience:** international clients, distributed teams, professional English, and the cloud background that enables cross-border collaboration. Skip or shorten this when the role is purely local.
+     - **Close:** enthusiasm for contributing both as a hands-on engineer and as a technical leader. "Thank you for considering my application. I would welcome the opportunity to discuss how my technical experience, leadership background, and ownership-driven approach could contribute to [Company]'s continued growth."
+   - Closing: "Best regards," (the renderer's default).
 
-   Use only facts from the approved resume or the master profile.
-2. Run `docgen check`. It must be 1 page. Show the `docgen md` output in full, with the word count, and ask: *"Approve this cover letter, or tell me what to change."*
-3. **Stop and wait.** Iterate until the user explicitly approves. Then set `meta.status` to `approved` and fill in `approvals.cover_letter_draft`.
+   Every `[...]` above is a slot to fill: `docgen check` reports any bracket left in the draft as a placeholder. Use only facts from the approved resume or the master profile, and the same years-of-experience figure as the resume.
+2. Run `docgen check`. It must be 1 page, with `body_words` between 250 and 400 and no `warnings` (the header must match the resume). Show the `docgen md` output in full, with the word count, and ask: *"Approve this cover letter, or tell me what to change."*
+3. **Stop and wait.** Iterate until the user explicitly approves. Then run `node tools/tracker.mjs approve <#> cover-letter`. It refuses if the resume isn't approved, or changed after its approval.
 
 ## C. Build (only when both drafts are approved)
 
 1. Build both:
    `node tools/docgen.mjs build <dir>/drafts/resume.json "<dir>/Resume_<Name>_<Company>.docx"`
    `node tools/docgen.mjs build <dir>/drafts/cover-letter.json "<dir>/CoverLetter_<Name>_<Company>.docx"`
-   Add `--pdf` only if the user asks for PDFs. If a build refuses (placeholders, over the page limit), fix the problem and **show the change for re-approval**. Don't silently alter approved content.
+   Add `--pdf` only if the user asks for PDFs. `build` refuses unless both drafts are approved and unchanged since approval. If it refuses for that reason, or for placeholders or the page limit, fix the problem and **show the change for re-approval**. Don't silently alter approved content, and never edit `job.json.approvals` to get past the check.
 2. Save the plain-text cover letter for forms: write the `docgen md` output of the cover letter to `<dir>/cover-letter.md`.
 3. If the post has screening questions, draft `<dir>/answers.md`. Use salary and notice values from the tracker or preferences. Ask the user before using any you don't have.
-4. Set `approvals.docx_built` in `job.json`, then run:
+4. `build` has already stamped `approvals.docx_built` and logged the files in `notes.md`. Now run:
    `node tools/tracker.mjs update <#> status=Ready resume_file=<dir>/Resume_....docx cover_letter_file=<dir>/CoverLetter_....docx next_action="Submit application" next_action_date=<deadline or +2d>`
    Add `expected_salary=...` and similar fields if this role needs values different from the defaults.
 5. Run `node tools/tracker.mjs check`. Then report the files created and how to apply (from `job.json.how_to_apply`), and add: *"Tell me when you've applied (and how) and I'll mark it Applied."*
@@ -161,10 +168,11 @@ Use `--note` to record why the status changed. Put longer material (interview qu
 - `followups` lists due next-actions, active applications untouched for 7+ days, and unsubmitted jobs with deadlines. `list --active` gives the overview.
 - Summarize for the user: counts by status, what's due today or this week, and suggested follow-ups. Draft any follow-up the user wants in the job folder as `followup_<date>.md`.
 - Follow up at day 7 and day 14. At day 30 with no reply, suggest `No Response`.
-- Run `check` and fix any inconsistencies.
+- Run `check` and fix any inconsistencies. For a *tracker differs from job.json* line, decide which value is right: run `sync` if `job.json` is right, or fix `job.json` if the tracker is right. `update` keeps both in step, so drift usually means someone edited one of them by hand.
 
 ## F. Revise
 
-- Edit `drafts/*.json` and show the change. **Rebuild only after the user approves it.**
+- Edit `drafts/*.json` and show the change. Any edit invalidates that draft's approval automatically. After the user approves the change, run `approve <#> resume|cover-letter` again, then rebuild. If the resume changed, re-check the cover letter for consistency (years, header, claims).
+- Jobs approved before the `approve` command existed have no fingerprints, so `tracker.mjs check` lists them under *Notes*. They need an `approve` only if they're rebuilt.
 - If the application has **already been submitted**, rename the sent DOCX to `<name>_v1-sent.docx` before rebuilding, so the tracker always points at what the employer actually received.
 - If the user corrects a fact, update `profile/master-profile.md` too.

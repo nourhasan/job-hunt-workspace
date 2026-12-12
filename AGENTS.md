@@ -16,8 +16,9 @@ The step-by-step workflow is the **`job-hunt` skill** (`.claude/skills/job-hunt/
    1. Show the resume draft in the chat. Wait until the user explicitly approves it.
    2. Only then write and show the cover letter draft. Wait until the user explicitly approves it.
    3. Only after both approvals, build the resume and cover letter `.docx` files.
+   - Record each approval with `node tools/tracker.mjs approve <#> resume|cover-letter`, and only after the user's explicit approval. `docgen build` refuses to build a job's DOCX until both drafts are approved and unchanged since. Never edit `job.json.approvals` by hand.
    - Draft sources (`drafts/*.json`) may be saved so work survives between sessions. They aren't the deliverables.
-   - Any later change to the content needs a new approval before the DOCX is rebuilt.
+   - Any later change to the content needs a new approval before the DOCX is rebuilt. Editing a draft invalidates its approval automatically.
    - Silence, "ok I'll check later", or approval of only one document doesn't count as approval of both.
 3. **The resume is at most 2 pages, and 1 page is the target.** `tools/docgen.mjs` estimates the page count and refuses to build anything over 2 pages. Aim for 1 page. Go to 2 only when the experience justifies it, and say so when you show the draft. A cover letter is always one page.
 4. **Never invent facts.** Resumes and cover letters use only facts from `profile/master-profile.md`, or facts the user tells you (add those to the master profile). You may reword, reorder, emphasize, and cut. Never make up employers, titles, dates, degrees, certifications, metrics, or skills. Report gaps in `analysis.md` and ask the user about them.
@@ -59,7 +60,7 @@ The step-by-step workflow is the **`job-hunt` skill** (`.claude/skills/job-hunt/
 
 | File | Created when | Purpose |
 |---|---|---|
-| `job.json` | intake | Structured vacancy and employer facts. Key fields are pushed to the tracker with `sync`. Also holds `approvals` timestamps. |
+| `job.json` | intake | Structured vacancy and employer facts. Key fields are pushed to the tracker with `sync`, and `update` writes changes to them back here. Also holds `approvals` (timestamps and draft fingerprints, written only by `tracker.mjs approve` and `docgen build`). |
 | `job-post.md` | intake | The original post, **verbatim**, with the source URL and capture time |
 | `company.md` | intake | Employer research: overview, products, size, locations, funding, leadership, tech stack, culture and reviews, recent news, salary benchmarks, other openings, all with sources |
 | `sources/NN_<slug>.md` | intake | One file per fetched page: URL, date, and the extracted content. The raw evidence behind `company.md`. |
@@ -80,11 +81,11 @@ The step-by-step workflow is the **`job-hunt` skill** (`.claude/skills/job-hunt/
 The renderer in `tools/docgen.mjs` builds both documents from one JSON draft. The schema is in `templates/*.sample.json`.
 
 - **Page:** A4, single column, Calibri, no photo, icons, tables, or graphics. ATS-safe real text.
-- **Header:** name, a headline tailored to the role, and one contact line (email, phone in international format, city and country, LinkedIn, GitHub or portfolio). Add date of birth, nationality, or a photo only if the user asks or the target country clearly expects it. Ask the user.
+- **Header:** name, the candidate's current or most recent designation (not the target role; tailoring goes in the summary), and one contact line (email, phone in international format, city and country, LinkedIn, GitHub or portfolio). Add date of birth, nationality, or a photo only if the user asks or the target country clearly expects it. Ask the user.
 - **Resume sections, in this order unless the role suggests otherwise:** Summary · Work Experience · Achievements/Key Projects · Skills · Personal Skills · Education · Certification · Languages · References. Drop any section that doesn't help for this job. "References available on request" is fine when space is tight.
 - **Experience:** reverse-chronological. Show each role as Title, then Company | MM/YYYY – MM/YYYY | City, Country. Use 3–5 action-verb bullets for recent roles and fewer for older ones. Quantify results wherever the master profile has numbers.
 - **Languages:** use CEFR levels (A1–C2) or descriptive levels, consistently.
-- **Cover letter:** same header as the resume, then date ("28 November 2026"), recipient block, a bold subject line ("Application for <Role> (Ref. <id>)"), salutation, 3–4 paragraphs (250–400 words), and "Kind regards,". One page. Specific to the company: cite real details from `company.md` and `job-post.md`. No generic filler.
+- **Cover letter:** same header as the resume, then date ("28 November 2026"), recipient block, a bold subject line ("Application for <Role> (Ref. <id>)"), salutation, 4–6 short paragraphs (250–400 words; the structure is in the skill), and "Best regards,". One page. Specific to the company: cite real details from `company.md` and `job-post.md`. No generic filler.
 - Match the post's language and its US or UK spelling.
 
 ## Tracker (`job-tracker.xlsx`)
@@ -132,7 +133,7 @@ This workspace works with several AI coding tools. They all share this `AGENTS.m
 
 - **Edit the skill only in `.claude/skills/job-hunt/SKILL.md`.** Then run `node tools/sync-skills.mjs` to regenerate every copy. `--check` reports any copy that's out of date.
 - When you change a rule in this file, every tool picks it up automatically. Don't duplicate rules into the per-tool files.
-- Any tool may work on the same jobs, tracker, and drafts. Read the job's `notes.md` and `job.json.approvals` first to see where the previous session stopped.
+- Any tool may work on the same jobs, tracker, and drafts. Read the job's `notes.md` first, and run `docgen check` on its drafts to see their approval state and where the previous session stopped.
 
 ## Tool cheat-sheet (run from the workspace root)
 
@@ -142,11 +143,12 @@ node tools/tracker.mjs new --company "Acme GmbH" --role "Senior Backend Engineer
 node tools/tracker.mjs sync 7                      # job.json -> tracker row
 node tools/tracker.mjs update 7 status=Applied applied_via="Company portal" next_action="Follow up" next_action_date=+7d --note "..."
 node tools/tracker.mjs update 7 remarks="Recruiter asked for portfolio" --append
+node tools/tracker.mjs approve 7 resume            # only after the user explicitly approved it; then later: approve 7 cover-letter
 node tools/tracker.mjs list [--active] [--status Interview] | show 7 | followups [--days 7] | check
 
 # documents
 node tools/docgen.mjs md    jobs/007_.../drafts/resume.json         # Markdown to show the user
-node tools/docgen.mjs check jobs/007_.../drafts/resume.json         # page estimate, word count, leftover placeholders
+node tools/docgen.mjs check jobs/007_.../drafts/resume.json         # page estimate, word count, placeholders, approval state
 node tools/docgen.mjs build jobs/007_.../drafts/resume.json jobs/007_.../Resume_John_Wick_AcmeGmbH.docx [--pdf]
 ```
 
