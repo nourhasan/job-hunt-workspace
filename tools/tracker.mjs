@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 // Job-hunt tracker CLI. Maintains ../job-tracker.xlsx and ../jobs/<NNN_...>/ folders.
 // Run from anywhere:  node tools/tracker.mjs <command> [...]
-// Commands: init | new | sync | update | show | list | followups | check | help
+// Commands: init | new | sync | update | approve | show | list | followups | check | help
 import ExcelJS from 'exceljs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { DRAFTS, appendTimeline, approvalState, draftHash, jobDirByIndex, readJson, writeJson } from './lib/jobfiles.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const XLSX = path.join(ROOT, 'job-tracker.xlsx');
@@ -58,6 +59,9 @@ const KEYS = COLS.map(c => c.key);
 const colNo = k => KEYS.indexOf(k) + 1;
 const DATE_KEYS = ['applied_on', 'feedback_date', 'next_action_date', 'deadline', 'expected_joining'];
 const READONLY_KEYS = ['index', 'created', 'job_dir', 'last_updated'];
+// Vacancy facts that live in job.json and are pushed to the tracker by `sync`.
+const SYNC_FIELDS = ['company', 'role', 'job_url', 'source', 'location', 'work_mode', 'job_type', 'offered_salary', 'deadline', 'contact',
+  'experience_required', 'seniority', 'key_skills', 'education_required', 'company_website', 'industry', 'fit_score'];
 
 // ---- Status pipeline
 const STATUSES = {
@@ -111,6 +115,14 @@ function normDate(v) {
   const m = low.match(/^\+(\d+)d$/); // e.g. +7d
   if (m) { d.setDate(d.getDate() + Number(m[1])); return fmtDate(d); }
   return s; // free text allowed (e.g. "Immediate", "30 days after offer")
+}
+
+// job.json value as it should appear in the tracker
+function syncValue(job, k) {
+  let v = job[k] ?? '';
+  if (Array.isArray(v)) v = v.join(', ');
+  v = String(v);
+  return k === 'deadline' ? normDate(v) : v;
 }
 
 function normStatus(v) {
@@ -228,6 +240,7 @@ function setCell(row, key, value) {
   const v = value === undefined || value === null ? '' : String(value);
   if (!v) { cell.value = null; return; }
   if (key === 'index') { cell.value = Number(v); return; }
+  if (key === 'fit_score' && /^\d+(\.\d+)?$/.test(v)) { cell.value = Number(v); return; } // numeric so Excel can sort/filter
   if (c.link === 'url') { cell.value = /^(https?:|mailto:)/i.test(v) ? { text: v, hyperlink: v } : v; return; }
   if (c.link === 'file') { cell.value = { text: v, hyperlink: v.replace(/\//g, '\\') }; return; }
   cell.value = v;
@@ -318,7 +331,7 @@ async function cmdNew(flags) {
     responsibilities: [], requirements_must: [], requirements_nice: [],
     tech_stack: [], benefits: [], keywords: [],
     how_to_apply: '', application_questions: [],
-    approvals: { resume_draft: '', cover_letter_draft: '', docx_built: '' },
+    approvals: { resume_draft: '', resume_hash: '', cover_letter_draft: '', cover_letter_hash: '', docx_built: '' },
     captured_on: fmtDate(t), capture_method: flags.url ? 'link' : 'pasted',
   };
   fs.writeFileSync(path.join(dir, 'job.json'), JSON.stringify(job, null, 2) + '\n');
@@ -351,14 +364,9 @@ async function cmdSync(pos) {
   const jf = path.join(dir, 'job.json');
   if (!fs.existsSync(jf)) die(`Missing ${rel(jf)}`);
   const job = JSON.parse(fs.readFileSync(jf, 'utf8'));
-  const fields = ['company', 'role', 'job_url', 'source', 'location', 'work_mode', 'job_type', 'offered_salary', 'deadline', 'contact',
-    'experience_required', 'seniority', 'key_skills', 'education_required', 'company_website', 'industry', 'fit_score'];
   const changed = [];
-  for (const k of fields) {
-    let v = job[k] ?? '';
-    if (Array.isArray(v)) v = v.join(', ');
-    v = String(v);
-    if (k === 'deadline') v = normDate(v);
+  for (const k of SYNC_FIELDS) {
+    const v = syncValue(job, k);
     if (v && v !== getCell(row, k)) { setCell(row, k, v); changed.push(k); }
   }
   setCell(row, 'last_updated', fmtStamp(now()));
@@ -402,17 +410,51 @@ async function cmdUpdate(pos, flags) {
   }
   setCell(row, 'last_updated', fmtStamp(t));
   await saveWb(wb);
-  // Mirror into the job's notes.md timeline
-  const nf = path.join(ROOT, after.job_dir, 'notes.md');
-  if (fs.existsSync(nf)) {
-    const txt = fs.readFileSync(nf, 'utf8');
-    const line = `- ${fmtStamp(t)} - ${applied.join('; ')}${flags.note ? ` - ${flags.note}` : ''}`.replace(/\s*\n\s*/g, ' / ');
-    const out = txt.includes('## Timeline')
-      ? txt.replace(/(## Timeline\n\n(?:- .*\n)*)/, m => `${m}${line}\n`)
-      : `${txt}\n${line}\n`;
-    fs.writeFileSync(nf, out);
+  // Vacancy facts live in job.json too: keep it in step so a later `sync` doesn't undo this update.
+  const jf = path.join(ROOT, after.job_dir, 'job.json');
+  const final = rowObj(row);
+  const mirrored = SYNC_FIELDS.filter(k => final[k] !== before[k]);
+  if (mirrored.length && fs.existsSync(jf)) {
+    const job = readJson(jf);
+    for (const k of mirrored) {
+      const v = final[k];
+      job[k] = Array.isArray(job[k]) ? v.split(/\s*,\s*/).filter(Boolean)
+        : k === 'fit_score' && /^\d+(\.\d+)?$/.test(v) ? Number(v) : v;
+    }
+    writeJson(jf, job);
   }
+  // Mirror into the job's notes.md timeline
+  appendTimeline(path.join(ROOT, after.job_dir, 'notes.md'), `${fmtStamp(t)} - ${applied.join('; ')}${flags.note ? ` - ${flags.note}` : ''}`);
   console.log(`#${idx} updated: ${applied.join('; ')}`);
+}
+
+// Record the user's explicit approval of a draft: real timestamp + content fingerprint in job.json,
+// meta.status=approved in the draft, and a line in notes.md. `docgen build` checks these fingerprints.
+async function cmdApprove(pos, flags) {
+  const [idx, which] = pos;
+  const d = DRAFTS.find(x => x.kind === { resume: 'resume', 'cover-letter': 'cover_letter' }[which]);
+  if (!idx || !d) die('Usage: approve <#> resume|cover-letter [--note "text"]   (only after the user explicitly approved that draft)');
+  const dir = jobDirByIndex(idx) || die(`No job folder for #${idx}.`);
+  const jf = path.join(dir, 'job.json');
+  const df = path.join(dir, 'drafts', d.file);
+  if (!fs.existsSync(jf)) die(`Missing ${rel(jf)}`);
+  if (!fs.existsSync(df)) die(`Missing ${rel(df)}. Write the draft and show it to the user first.`);
+  const job = readJson(jf);
+  const doc = readJson(df);
+  if (doc.type !== d.kind) die(`${rel(df)} has type "${doc.type}", expected "${d.kind}".`);
+  if (d.kind === 'cover_letter') {
+    const r = approvalState(dir, job, DRAFTS[0]);
+    if (r.state !== 'approved') die(`Resume draft is ${r.state}. Gate 1 (resume) must be approved before the cover letter.`);
+  }
+  const t = fmtStamp(now());
+  const hash = draftHash(doc);
+  job.approvals = { ...(job.approvals || {}), [`${d.kind}_draft`]: t, [`${d.kind}_hash`]: hash };
+  doc.meta = { ...(doc.meta || {}), status: 'approved' };
+  writeJson(jf, job);
+  writeJson(df, doc);
+  appendTimeline(path.join(dir, 'notes.md'), `${t} - ${d.label} draft approved by user (fingerprint ${hash})${flags.note ? ` - ${flags.note}` : ''}`);
+  const next = d.kind === 'resume' ? 'Next: gate 2, the cover letter draft.' : 'Both drafts approved. Next: docgen build for both.';
+  console.log(`#${idx} ${d.label.toLowerCase()} approved at ${t} (fingerprint ${hash}). ${next}`);
 }
 
 async function cmdShow(pos) {
@@ -469,6 +511,12 @@ async function cmdCheck() {
     if (!['Draft'].includes(r.status) && !r.resume_file) problems.push(`#${r.index}: status ${r.status} but no resume_file recorded`);
     if (['Applied', 'Screening', 'Assessment', 'Interview', 'Offer', 'Accepted'].includes(r.status) && !r.applied_on) problems.push(`#${r.index}: status ${r.status} but applied_on empty`);
     if (!STATUSES[r.status]) problems.push(`#${r.index}: invalid status "${r.status}"`);
+    const jf = path.join(dir, 'job.json');
+    if (!fs.existsSync(jf)) continue;
+    let job;
+    try { job = readJson(jf); } catch (e) { problems.push(`#${r.index}: job.json is not valid JSON (${e.message})`); continue; }
+    const drift = SYNC_FIELDS.filter(k => { const v = syncValue(job, k); return v && v !== r[k]; });
+    if (drift.length) problems.push(`#${r.index}: tracker differs from job.json in ${drift.map(k => `${k} ("${r[k]}" vs "${syncValue(job, k)}")`).join(', ')}. If job.json is right, run: sync ${r.index}; if the tracker is right, fix job.json.`);
   }
   if (problems.length) { console.log(problems.map(p => `- ${p}`).join('\n')); process.exitCode = 2; }
   else console.log(`OK - ${rows.length} job(s), tracker and folders consistent.`);
@@ -482,12 +530,15 @@ function help() {
       [--job-type T] [--offered-salary X] [--deadline D] [--contact C] [--force]
                                      Create jobs/<NNN_YYYYMMDD-HHMM_company_role>/ + tracker row (status Draft)
   sync <#>                           Copy static facts from that job's job.json into the tracker row
+  approve <#> resume|cover-letter [--note "text"]
+                                     Record the user's explicit approval of a draft (timestamp + fingerprint).
+                                     docgen build refuses a job's DOCX until both drafts are approved and unchanged.
   update <#> key=value ... [--note "text"] [--append]
                                      Change tracker fields. --append adds to remarks instead of replacing
   show <#>                           Print one row
   list [--status S] [--active]       Table of applications
   followups [--days N]               Due next-actions, stale active applications, open deadlines
-  check                              Consistency check between tracker and jobs/ folders
+  check                              Consistency check: tracker vs jobs/ folders, job.json drift, approvals
 
 Date values accept YYYY-MM-DD, "today", "tomorrow", "+7d" or free text.
 Statuses: ${Object.keys(STATUSES).join(', ')}
@@ -496,5 +547,5 @@ Keys: ${KEYS.filter(k => !READONLY_KEYS.includes(k)).join(', ')}`);
 
 const [cmd, ...rest] = process.argv.slice(2);
 const { flags, pos } = parseArgs(rest);
-const table = { init: cmdInit, new: () => cmdNew(flags), sync: () => cmdSync(pos), update: () => cmdUpdate(pos, flags), show: () => cmdShow(pos), list: () => cmdList(flags), followups: () => cmdFollowups(flags), check: cmdCheck };
+const table = { init: cmdInit, new: () => cmdNew(flags), sync: () => cmdSync(pos), update: () => cmdUpdate(pos, flags), approve: () => cmdApprove(pos, flags), show: () => cmdShow(pos), list: () => cmdList(flags), followups: () => cmdFollowups(flags), check: cmdCheck };
 if (!cmd || cmd === 'help' || !table[cmd]) help(); else await table[cmd]();

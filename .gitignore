@@ -3,8 +3,9 @@ Resume.pdf
 profile/preferences.json
 profile/master-profile.md
 job-tracker.xlsx
-# Excel lock/temp files
+# Office lock/temp files
 ~$*.xlsx
+~$*.docx
 .~lock.*
 
 # Per-job folders (research, drafts, DOCX/PDF, notes). Keep the folder itself.
