@@ -1,5 +1,5 @@
 {
-  "_comment": "Schema example built from sample-resume-content.txt (fictional). Section types: text | entries | skills | bullets | languages. Order of 'sections' = order on the page. **bold** works inside text, description and bullets.",
+  "_comment": "Schema example (fictional - never use its facts). Rendered as sample-resume.docx/.pdf, the visual style reference. Section types: text | entries | skills | bullets | languages. Order of 'sections' = order on the page. **bold** works inside text, description and bullets.",
   "type": "resume",
   "meta": { "job_index": 0, "company": "Sample", "role": "Sample", "status": "draft" },
   "header": {

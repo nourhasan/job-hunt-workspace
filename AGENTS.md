@@ -22,8 +22,7 @@ The step-by-step workflow is the **`job-hunt` skill** (`.claude/skills/job-hunt/
    - Silence, "ok I'll check later", or approval of only one document doesn't count as approval of both.
 3. **The resume is at most 2 pages, and 1 page is the target.** `tools/docgen.mjs` estimates the page count and refuses to build anything over 2 pages. Aim for 1 page. Go to 2 only when the experience justifies it, and say so when you show the draft. A cover letter is always one page.
 4. **Never invent facts.** Resumes and cover letters use only facts from `profile/master-profile.md`, or facts the user tells you (add those to the master profile). You may reword, reorder, emphasize, and cut. Never make up employers, titles, dates, degrees, certifications, metrics, or skills. Report gaps in `analysis.md` and ask the user about them.
-   - `sample-resume-content.txt` is **fictional sample content** that shows the section structure. Never use its facts.
-   - `sample-resume-template.pdf` is the **visual style reference**.
+   - Everything in `templates/` is **fictional sample content** (schema and style examples). Never use its facts.
 5. **Every job gets a folder and a tracker row, created together**, with `node tools/tracker.mjs new ...`. Never hand-create `jobs/` folders or pick indices by hand.
 6. **The tracker is changed only through `tools/tracker.mjs`** (`new`, `sync`, `update`). If a save fails because Excel has the file open, ask the user to close it and re-run the same command.
 7. **Only the user decides the status.** Set `Applied` only when the user says they submitted. Never guess dates.
@@ -36,19 +35,18 @@ The step-by-step workflow is the **`job-hunt` skill** (`.claude/skills/job-hunt/
 ./
 ├─ AGENTS.md / CLAUDE.md          AI guideline (CLAUDE.md imports this file)
 ├─ Resume.pdf                     Base resume (user-provided, read only with approval, never edited)
-├─ sample-resume-template.pdf     Visual style reference (simple EU, single column)
-├─ sample-resume-content.txt      Section-structure reference (FICTIONAL content)
 ├─ job-tracker.xlsx               Master tracker (sheets: Applications, Status History, Lists)
 ├─ profile/
 │  ├─ preferences.json            Name, current/expected salary, notice period, joining date, targets
 │  └─ master-profile.md           Complete fact base: Resume.pdf (after approval) + user input
 ├─ templates/
-│  ├─ resume.sample.json          Resume JSON schema example (+ sample-resume.docx/.pdf render)
-│  └─ cover-letter.sample.json    Cover letter JSON schema example (+ sample render)
+│  ├─ resume.sample.json          Resume JSON schema example (FICTIONAL) + sample-resume.docx/.pdf = the visual style
+│  └─ cover-letter.sample.json    Cover letter JSON schema example (FICTIONAL) + sample render
 ├─ tools/
-│  ├─ tracker.mjs                 Tracker + job folder CLI
+│  ├─ tracker.mjs                 Tracker + job folder + approvals CLI
 │  ├─ docgen.mjs                  JSON draft -> Markdown preview / page check / DOCX (+ optional PDF)
-│  └─ render-pdf.mjs, lib/        HTML -> PDF helper (headless Chrome/Edge)
+│  ├─ sync-skills.mjs             Copies the skill to the other AI tools' locations
+│  └─ lib/                        Shared helpers (headless Chrome/Edge PDF, job-folder files)
 ├─ jobs/
 │  └─ NNN_YYYYMMDD-HHMM_company_role/
 └─ .claude/skills/job-hunt/       The workflow skill
@@ -62,9 +60,8 @@ The step-by-step workflow is the **`job-hunt` skill** (`.claude/skills/job-hunt/
 |---|---|---|
 | `job.json` | intake | Structured vacancy and employer facts. Key fields are pushed to the tracker with `sync`, and `update` writes changes to them back here. Also holds `approvals` (timestamps and draft fingerprints, written only by `tracker.mjs approve` and `docgen build`). |
 | `job-post.md` | intake | The original post, **verbatim**, with the source URL and capture time |
-| `company.md` | intake | Employer research: overview, products, size, locations, funding, leadership, tech stack, culture and reviews, recent news, salary benchmarks, other openings, all with sources |
-| `sources/NN_<slug>.md` | intake | One file per fetched page: URL, date, and the extracted content. The raw evidence behind `company.md`. |
-| `analysis.md` | intake | Fit matrix, fit score, ATS keywords, gaps, red flags, questions for the user, interview prep |
+| `company.md` | intake | Employer research: what they do, size, tech, news, reputation, salary benchmarks, red flags, talking points, each with a source URL and date |
+| `analysis.md` | intake | Fit matrix, fit score, ATS keywords, gaps, red flags, questions for the user. Interview prep is added when an interview is scheduled. |
 | `drafts/resume.json` | gate 1 | Resume draft (the source for the DOCX), shown to the user as Markdown |
 | `drafts/cover-letter.json` | gate 2 | Cover letter draft |
 | `Resume_<Name>_<Company>.docx` | after both approvals | The resume to send |

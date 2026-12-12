@@ -432,8 +432,7 @@ async function cmdUpdate(pos, flags) {
 // meta.status=approved in the draft, and a line in notes.md. `docgen build` checks these fingerprints.
 async function cmdApprove(pos, flags) {
   const [idx, which] = pos;
-  const kinds = { resume: 'resume', 'cover-letter': 'cover_letter', cover_letter: 'cover_letter', cover: 'cover_letter' };
-  const d = DRAFTS.find(x => x.kind === kinds[String(which || '').toLowerCase()]);
+  const d = DRAFTS.find(x => x.kind === { resume: 'resume', 'cover-letter': 'cover_letter' }[which]);
   if (!idx || !d) die('Usage: approve <#> resume|cover-letter [--note "text"]   (only after the user explicitly approved that draft)');
   const dir = jobDirByIndex(idx) || die(`No job folder for #${idx}.`);
   const jf = path.join(dir, 'job.json');
@@ -500,7 +499,6 @@ async function cmdCheck() {
   const wb = await loadWb();
   const rows = rowsOf(wb.getWorksheet(SHEET)).map(x => rowObj(x.row));
   const problems = [];
-  const notes = []; // informational, not errors (e.g. jobs approved before fingerprints existed)
   const dirsInSheet = new Set(rows.map(r => r.job_dir));
   for (const d of jobDirs()) if (!dirsInSheet.has(`jobs/${d}`)) problems.push(`Folder not in tracker: jobs/${d}`);
   const seen = new Set();
@@ -519,14 +517,9 @@ async function cmdCheck() {
     try { job = readJson(jf); } catch (e) { problems.push(`#${r.index}: job.json is not valid JSON (${e.message})`); continue; }
     const drift = SYNC_FIELDS.filter(k => { const v = syncValue(job, k); return v && v !== r[k]; });
     if (drift.length) problems.push(`#${r.index}: tracker differs from job.json in ${drift.map(k => `${k} ("${r[k]}" vs "${syncValue(job, k)}")`).join(', ')}. If job.json is right, run: sync ${r.index}; if the tracker is right, fix job.json.`);
-    if (r.resume_file) {
-      const open = DRAFTS.map(d => [d.label, approvalState(dir, job, d)]).filter(([, s]) => s.state !== 'approved');
-      if (open.length) notes.push(`#${r.index}: DOCX recorded, but ${open.map(([l, s]) => `${l.toLowerCase()} draft ${s.state}`).join(', ')} (needs "approve" before any rebuild)`);
-    }
   }
   if (problems.length) { console.log(problems.map(p => `- ${p}`).join('\n')); process.exitCode = 2; }
   else console.log(`OK - ${rows.length} job(s), tracker and folders consistent.`);
-  if (notes.length) console.log(`\nNotes:\n${notes.map(p => `- ${p}`).join('\n')}`);
 }
 
 function help() {

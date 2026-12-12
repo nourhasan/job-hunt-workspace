@@ -9,7 +9,7 @@ It works with several AI coding tools (Claude Code, Codex, Gemini CLI, Antigravi
 For every job post you share:
 
 1. **Intake**: the AI creates a job folder and a tracker row together, saves the original post verbatim, and researches the employer. Every claim in `company.md` carries a source URL and retrieval date.
-2. **Analysis**: fit matrix, fit score, ATS keywords, gaps, red flags, and interview prep go in `analysis.md`.
+2. **Analysis**: fit matrix, fit score, ATS keywords, gaps, and red flags go in `analysis.md`. Interview prep is added once an interview is scheduled.
 3. **Resume draft**: shown in chat. You approve or request changes.
 4. **Cover letter draft**: written only after the resume is approved. You approve it too.
 5. **Build**: only after *both* approvals, the DOCX files are generated.

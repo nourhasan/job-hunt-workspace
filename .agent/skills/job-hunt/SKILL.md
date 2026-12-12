@@ -61,19 +61,14 @@ If it reports a possible duplicate, stop and ask the user. Use `--force` only if
   - Salary benchmarks for this role, seniority, and location (Glassdoor, Levels.fyi, StepStone, Payscale, or local boards). Note the currency.
   - The hiring manager or team, if the post names them (public professional info only).
   - Visa or relocation support, if the job is abroad.
-- **Save each useful page** as `<dir>/sources/NN_<slug>.md`, with a header (`URL`, `Retrieved: YYYY-MM-DD`) and the extracted relevant content, not full HTML. Note failed or blocked sources at the end of `company.md`.
-- **Write `<dir>/company.md`** with these sections:
-  - Snapshot (what they do, founded, HQ, size, ownership/funding, industry)
-  - Products & customers
-  - Tech stack & engineering culture
-  - Team / hiring manager
+- **Write `<dir>/company.md`** with these sections. Skip any section you found nothing for; don't pad.
+  - Snapshot (what they do, founded, HQ, size, ownership/funding, industry, products and customers)
+  - Tech & team (stack, engineering culture, the hiring manager or team if named, other open roles worth noting)
   - Recent news
-  - Reputation & reviews (rating, pros/cons themes, interview process reports)
-  - Salary benchmarks (each figure with its source)
-  - Other open roles
+  - Reputation & salary (review rating and themes, interview process reports, salary benchmarks, each figure with its source)
   - Red flags
   - Talking points for the cover letter and interview
-  - Sources (URL + date)
+  - Sources (URL + retrieval date for each, plus any source that failed or was blocked)
 
   Mark anything inferred as *(inferred)*.
 
@@ -86,7 +81,6 @@ If it reports a possible duplicate, stop and ask the user. Use `--force` only if
 - Gaps & mitigation
 - Red flags or unknowns
 - Questions for the user (expected salary for this role, relocation, whether to mention X)
-- Interview prep: likely questions, and a STAR outline for each top requirement
 
 **A7.** Run `node tools/tracker.mjs sync <#>`. Give the user a short research briefing (company snapshot, key facts, fit score, top gaps, questions), then move straight on to B1.
 
@@ -161,7 +155,7 @@ If it reports a possible duplicate, stop and ask the user. Use `--force` only if
 | No reply after follow-ups | `update <#> status="No Response"` |
 | Salary, notice, or joining discussed | `update <#> expected_salary="..." notice_period="..." expected_joining=YYYY-MM-DD` |
 
-Use `--note` to record why the status changed. Put longer material (interview questions, names, impressions) in `<dir>/notes.md`. Save forwarded emails and offer letters in the job folder. Before an interview, offer to refresh `company.md` (news) and the prep section of `analysis.md`.
+Use `--note` to record why the status changed. Put longer material (interview questions, names, impressions) in `<dir>/notes.md`. Save forwarded emails and offer letters in the job folder. When a screening call or interview is scheduled, offer to refresh `company.md` (news) and add an **Interview prep** section to `analysis.md`: likely questions, and a STAR outline for each top requirement, built from the master profile.
 
 ## E. Review & follow-ups
 
@@ -172,7 +166,5 @@ Use `--note` to record why the status changed. Put longer material (interview qu
 
 ## F. Revise
 
-- Edit `drafts/*.json` and show the change. Any edit invalidates that draft's approval automatically. After the user approves the change, run `approve <#> resume|cover-letter` again, then rebuild. If the resume changed, re-check the cover letter for consistency (years, header, claims).
-- Jobs approved before the `approve` command existed have no fingerprints, so `tracker.mjs check` lists them under *Notes*. They need an `approve` only if they're rebuilt.
-- If the application has **already been submitted**, rename the sent DOCX to `<name>_v1-sent.docx` before rebuilding, so the tracker always points at what the employer actually received.
+- Edit `drafts/*.json` and show the change. Any edit invalidates that draft's approval automatically. After the user approves the change, run `approve <#> resume|cover-letter` again, then rebuild. If the resume changed, re-check the cover letter for consistency (years, header, claims).- If the application has **already been submitted**, rename the sent DOCX to `<name>_v1-sent.docx` before rebuilding, so the tracker always points at what the employer actually received.
 - If the user corrects a fact, update `profile/master-profile.md` too.
